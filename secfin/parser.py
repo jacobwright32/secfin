@@ -1,5 +1,62 @@
 """
 XBRL parsing utilities for extracting financial data from SEC filings.
+
+This module provides functions and mappings for parsing XBRL (eXtensible
+Business Reporting Language) data from SEC EDGAR company facts. It handles
+the complexity of mapping various XBRL concepts to standardized financial
+statement fields.
+
+Functions
+---------
+extract_concept_values
+    Extract values for a specific XBRL concept from company facts.
+parse_income_statement
+    Parse income statement data from company facts.
+parse_balance_sheet
+    Parse balance sheet data from company facts.
+parse_cash_flow
+    Parse cash flow statement data from company facts.
+
+Concept Mappings
+----------------
+INCOME_STATEMENT_CONCEPTS
+    Maps XBRL concepts to income statement fields.
+BALANCE_SHEET_CONCEPTS
+    Maps XBRL concepts to balance sheet fields.
+CASH_FLOW_CONCEPTS
+    Maps XBRL concepts to cash flow statement fields.
+
+Notes
+-----
+**XBRL Taxonomy Variations**
+
+Different companies may use different XBRL concepts for the same
+financial metric. For example, revenue might be reported as:
+
+- ``Revenues``
+- ``RevenueFromContractWithCustomerExcludingAssessedTax``
+- ``SalesRevenueNet``
+
+This module handles these variations by mapping multiple concepts to
+the same standardized field.
+
+**Deduplication**
+
+When multiple XBRL concepts map to the same field, values are deduplicated
+based on the reporting period end date to avoid double-counting.
+
+**Unit Handling**
+
+Financial values are extracted with their original units. Most monetary
+values are in USD, while EPS is in USD/shares and share counts are in
+shares.
+
+See Also
+--------
+Company : Uses these parsers to create financial statement objects.
+IncomeStatement : Resulting income statement data structure.
+BalanceSheet : Resulting balance sheet data structure.
+CashFlow : Resulting cash flow data structure.
 """
 
 from typing import Dict, List, Any, Optional
@@ -12,112 +69,112 @@ from .utils import deduplicate_values
 # XBRL concept mappings - maps standard concepts to our field names
 # Multiple concepts may map to the same field (companies use different tags)
 
-INCOME_STATEMENT_CONCEPTS = {
-    # Revenue
+INCOME_STATEMENT_CONCEPTS: Dict[str, str] = {
+    # Revenue - Total sales or revenue from operations
     "Revenues": "revenue",
     "RevenueFromContractWithCustomerExcludingAssessedTax": "revenue",
     "SalesRevenueNet": "revenue",
     "SalesRevenueGoodsNet": "revenue",
     "RevenueFromContractWithCustomerIncludingAssessedTax": "revenue",
 
-    # Cost of Revenue
+    # Cost of Revenue - Direct costs of producing goods/services
     "CostOfRevenue": "cost_of_revenue",
     "CostOfGoodsAndServicesSold": "cost_of_revenue",
     "CostOfGoodsSold": "cost_of_revenue",
 
-    # Gross Profit
+    # Gross Profit - Revenue minus cost of revenue
     "GrossProfit": "gross_profit",
 
-    # R&D Expenses
+    # R&D Expenses - Research and development costs
     "ResearchAndDevelopmentExpense": "research_and_development",
     "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost": "research_and_development",
 
-    # SG&A
+    # SG&A - Selling, general, and administrative expenses
     "SellingGeneralAndAdministrativeExpense": "selling_general_admin",
     "GeneralAndAdministrativeExpense": "selling_general_admin",
 
-    # Operating Expenses
+    # Operating Expenses - Total operating costs
     "OperatingExpenses": "operating_expenses",
     "CostsAndExpenses": "operating_expenses",
 
-    # Operating Income
+    # Operating Income - Profit from core operations
     "OperatingIncomeLoss": "operating_income",
 
-    # Interest Expense
+    # Interest Expense - Cost of debt financing
     "InterestExpense": "interest_expense",
     "InterestExpenseDebt": "interest_expense",
     "InterestAndDebtExpense": "interest_expense",
 
-    # Income Tax Expense
+    # Income Tax Expense - Tax on earnings
     "IncomeTaxExpenseBenefit": "income_tax_expense",
     "IncomeTaxesPaidNet": "income_tax_expense",
 
-    # Net Income
+    # Net Income - Bottom-line profit
     "NetIncomeLoss": "net_income",
     "ProfitLoss": "net_income",
     "NetIncomeLossAvailableToCommonStockholdersBasic": "net_income",
 
-    # EPS
+    # EPS - Earnings per share
     "EarningsPerShareBasic": "eps_basic",
     "EarningsPerShareDiluted": "eps_diluted",
 
-    # Shares Outstanding
+    # Shares Outstanding - Number of shares
     "CommonStockSharesOutstanding": "shares_outstanding",
     "WeightedAverageNumberOfSharesOutstandingBasic": "shares_outstanding",
     "WeightedAverageNumberOfDilutedSharesOutstanding": "shares_outstanding",
 }
 
-BALANCE_SHEET_CONCEPTS = {
-    # Assets
+BALANCE_SHEET_CONCEPTS: Dict[str, str] = {
+    # Total Assets - All company resources
     "Assets": "total_assets",
     "AssetsCurrent": "current_assets",
 
-    # Liabilities
+    # Liabilities - What the company owes
     "Liabilities": "total_liabilities",
     "LiabilitiesCurrent": "current_liabilities",
 
-    # Equity
+    # Equity - Shareholders' ownership stake
     "StockholdersEquity": "stockholders_equity",
     "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest": "stockholders_equity",
 
-    # Cash
+    # Cash - Cash and cash equivalents
     "CashAndCashEquivalentsAtCarryingValue": "cash",
     "Cash": "cash",
     "CashCashEquivalentsAndShortTermInvestments": "cash",
 
-    # Inventory
+    # Inventory - Goods held for sale
     "InventoryNet": "inventory",
     "Inventory": "inventory",
 
-    # Receivables
+    # Receivables - Money owed to the company
     "AccountsReceivableNetCurrent": "accounts_receivable",
     "ReceivablesNetCurrent": "accounts_receivable",
 
-    # Debt
+    # Debt - Company borrowings
     "LongTermDebt": "long_term_debt",
     "LongTermDebtNoncurrent": "long_term_debt",
     "ShortTermBorrowings": "short_term_debt",
     "DebtCurrent": "short_term_debt",
 }
 
-CASH_FLOW_CONCEPTS = {
-    # Operating
+CASH_FLOW_CONCEPTS: Dict[str, str] = {
+    # Operating Cash Flow - Cash from core business
     "NetCashProvidedByUsedInOperatingActivities": "operating_cash_flow",
     "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations": "operating_cash_flow",
 
-    # Investing
+    # Investing Cash Flow - Cash from investments
     "NetCashProvidedByUsedInInvestingActivities": "investing_cash_flow",
     "NetCashProvidedByUsedInInvestingActivitiesContinuingOperations": "investing_cash_flow",
 
-    # Financing
+    # Financing Cash Flow - Cash from financing
     "NetCashProvidedByUsedInFinancingActivities": "financing_cash_flow",
     "NetCashProvidedByUsedInFinancingActivitiesContinuingOperations": "financing_cash_flow",
 
-    # CapEx
+    # CapEx - Capital expenditures
     "PaymentsToAcquirePropertyPlantAndEquipment": "capital_expenditures",
     "CapitalExpendituresIncurredButNotYetPaid": "capital_expenditures",
 
-    # Dividends
+    # Dividends - Cash returned to shareholders
     "PaymentsOfDividends": "dividends_paid",
     "PaymentsOfDividendsCommonStock": "dividends_paid",
 }
@@ -132,21 +189,55 @@ def extract_concept_values(
     """
     Extract values for a specific XBRL concept from company facts.
 
+    Retrieves all reported values for an XBRL concept, optionally filtered
+    by form type. Handles different unit types (USD, shares, etc.).
+
     Parameters
     ----------
     facts : dict
-        Company facts data from SEC API
+        Company facts data from SEC API (``companyfacts`` endpoint).
     concept : str
-        XBRL concept name (e.g., "Revenues")
-    taxonomy : str
-        XBRL taxonomy ("us-gaap", "dei", etc.)
+        XBRL concept name (e.g., "Revenues", "NetIncomeLoss").
+    taxonomy : str, default="us-gaap"
+        XBRL taxonomy to search in. Most financial data is in "us-gaap",
+        but some data may be in "dei" (document and entity information).
     period_filter : str, optional
-        Filter by form type ("10-K" for annual, "10-Q" for quarterly)
+        Filter results by SEC form type:
+
+        - ``"10-K"`` : Annual reports only
+        - ``"10-Q"`` : Quarterly reports only
+        - ``None`` : All form types
 
     Returns
     -------
-    list[dict]
-        List of values with keys: val, end, start, form, filed, accn
+    list of dict
+        List of value records, each containing:
+
+        - ``val`` : The numeric value
+        - ``end`` : Period end date (YYYY-MM-DD)
+        - ``start`` : Period start date (if applicable)
+        - ``form`` : SEC form type (10-K, 10-Q, etc.)
+        - ``filed`` : Date filed with SEC
+        - ``accn`` : Accession number
+
+    Examples
+    --------
+    Get annual revenue values:
+
+    >>> values = extract_concept_values(facts, "Revenues", period_filter="10-K")
+    >>> for v in values[-3:]:  # Last 3 years
+    ...     print(f"{v['end']}: ${v['val']:,.0f}")
+
+    Get all net income values:
+
+    >>> values = extract_concept_values(facts, "NetIncomeLoss")
+    >>> print(f"Found {len(values)} values")
+
+    Notes
+    -----
+    The function tries different unit types in order of preference:
+    USD > shares > pure > USD/shares. This handles monetary values,
+    share counts, ratios, and per-share values appropriately.
     """
     try:
         concept_data = facts.get("facts", {}).get(taxonomy, {}).get(concept, {})
@@ -178,17 +269,40 @@ def parse_income_statement(facts: dict, period: str = "annual") -> IncomeStateme
     """
     Parse income statement data from company facts.
 
+    Extracts all income statement metrics from SEC company facts,
+    handling multiple XBRL concept variations for each field.
+
     Parameters
     ----------
     facts : dict
-        Company facts data from SEC API
-    period : str
-        "annual" for 10-K filings, "quarterly" for 10-Q
+        Company facts data from SEC API (``companyfacts`` endpoint).
+    period : str, default="annual"
+        Data period to extract:
+
+        - ``"annual"`` : Data from 10-K filings (fiscal year)
+        - ``"quarterly"`` : Data from 10-Q filings (quarterly)
 
     Returns
     -------
     IncomeStatement
-        Parsed income statement data
+        Parsed income statement with all available metrics.
+
+    Examples
+    --------
+    >>> income = parse_income_statement(facts, period="annual")
+    >>> print(f"Revenue: ${income.revenue.latest()['val']:,.0f}")
+    >>> print(f"Gross Margin: {income.gross_margin():.1%}")
+
+    Notes
+    -----
+    Multiple XBRL concepts may map to the same field (e.g., several
+    revenue concepts all map to ``revenue``). Values are deduplicated
+    by period end date to avoid double-counting.
+
+    See Also
+    --------
+    IncomeStatement : The returned data structure.
+    INCOME_STATEMENT_CONCEPTS : XBRL concept mappings used.
     """
     form_filter = "10-K" if period == "annual" else "10-Q"
     statement = IncomeStatement()
@@ -229,17 +343,41 @@ def parse_balance_sheet(facts: dict, period: str = "annual") -> BalanceSheet:
     """
     Parse balance sheet data from company facts.
 
+    Extracts all balance sheet metrics from SEC company facts,
+    handling multiple XBRL concept variations for each field.
+
     Parameters
     ----------
     facts : dict
-        Company facts data from SEC API
-    period : str
-        "annual" for 10-K filings, "quarterly" for 10-Q
+        Company facts data from SEC API (``companyfacts`` endpoint).
+    period : str, default="annual"
+        Data period to extract:
+
+        - ``"annual"`` : Data from 10-K filings (fiscal year)
+        - ``"quarterly"`` : Data from 10-Q filings (quarterly)
 
     Returns
     -------
     BalanceSheet
-        Parsed balance sheet data
+        Parsed balance sheet with all available metrics.
+
+    Examples
+    --------
+    >>> balance = parse_balance_sheet(facts, period="annual")
+    >>> print(f"Total Assets: ${balance.total_assets.latest()['val']:,.0f}")
+    >>> print(f"Current Ratio: {balance.current_ratio():.2f}")
+
+    Notes
+    -----
+    Balance sheet values are point-in-time measurements as of the
+    period end date. Unlike income statement items (which are flows
+    over a period), balance sheet items represent balances at a
+    specific moment.
+
+    See Also
+    --------
+    BalanceSheet : The returned data structure.
+    BALANCE_SHEET_CONCEPTS : XBRL concept mappings used.
     """
     form_filter = "10-K" if period == "annual" else "10-Q"
     statement = BalanceSheet()
@@ -275,17 +413,49 @@ def parse_cash_flow(facts: dict, period: str = "annual") -> CashFlow:
     """
     Parse cash flow statement data from company facts.
 
+    Extracts all cash flow metrics from SEC company facts, handling
+    multiple XBRL concept variations. Also calculates free cash flow
+    from operating cash flow and capital expenditures.
+
     Parameters
     ----------
     facts : dict
-        Company facts data from SEC API
-    period : str
-        "annual" for 10-K filings, "quarterly" for 10-Q
+        Company facts data from SEC API (``companyfacts`` endpoint).
+    period : str, default="annual"
+        Data period to extract:
+
+        - ``"annual"`` : Data from 10-K filings (fiscal year)
+        - ``"quarterly"`` : Data from 10-Q filings (quarterly)
 
     Returns
     -------
     CashFlow
-        Parsed cash flow data
+        Parsed cash flow statement with all available metrics.
+
+    Examples
+    --------
+    >>> cashflow = parse_cash_flow(facts, period="annual")
+    >>> ocf = cashflow.operating_cash_flow.latest()['val']
+    >>> fcf = cashflow.free_cash_flow.latest()['val']
+    >>> print(f"Operating Cash Flow: ${ocf:,.0f}")
+    >>> print(f"Free Cash Flow: ${fcf:,.0f}")
+
+    Notes
+    -----
+    **Free Cash Flow Calculation**
+
+    Free cash flow is calculated as:
+
+        FCF = Operating Cash Flow - Capital Expenditures
+
+    Capital expenditures may be reported as positive (cash outflow amount)
+    or negative depending on the company. This parser uses ``abs(capex)``
+    to handle both cases correctly.
+
+    See Also
+    --------
+    CashFlow : The returned data structure.
+    CASH_FLOW_CONCEPTS : XBRL concept mappings used.
     """
     form_filter = "10-K" if period == "annual" else "10-Q"
     statement = CashFlow()

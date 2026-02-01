@@ -1,5 +1,57 @@
 """
 Earnings dates and calendar functionality.
+
+This module provides classes and functions for working with company
+earnings dates, including historical filing dates and estimated future
+earnings announcements.
+
+Classes
+-------
+EarningsDate
+    A single earnings date record with filing and fiscal period info.
+EarningsCalendar
+    Collection of historical and estimated earnings dates for a company.
+
+Functions
+---------
+parse_earnings_from_facts
+    Extract earnings dates from SEC company facts data.
+estimate_next_earnings
+    Estimate the next earnings date based on historical patterns.
+
+Examples
+--------
+Get earnings calendar for a company:
+
+>>> from secfin import SECClient, Company
+>>> client = SECClient("MyApp contact@email.com")
+>>> company = Company("AAPL", client)
+>>> calendar = company.get_earnings_calendar()
+
+Check last and next earnings:
+
+>>> last = calendar.last_earnings()
+>>> print(f"Last filing: {last.date} ({last.form_type})")
+Last filing: 2026-01-30 (10-Q)
+
+>>> if calendar.next_estimated:
+...     print(f"Next expected: {calendar.next_estimated.date}")
+
+Get historical earnings as DataFrame:
+
+>>> df = calendar.get_historical_df()
+>>> print(df.head())
+
+Notes
+-----
+Earnings dates are derived from SEC filing timestamps. The SEC requires
+companies to file their 10-K (annual) within 60-90 days of fiscal year
+end and 10-Q (quarterly) within 40-45 days of quarter end, depending
+on company size.
+
+See Also
+--------
+Company : High-level interface that includes earnings methods.
 """
 
 from dataclasses import dataclass, field
@@ -10,7 +62,44 @@ import pandas as pd
 
 @dataclass
 class EarningsDate:
-    """A single earnings date record."""
+    """
+    A single earnings date record.
+
+    Represents one SEC filing with its associated dates and fiscal period
+    information. Used for both historical filings and estimated future dates.
+
+    Attributes
+    ----------
+    date : str
+        Filing date in YYYY-MM-DD format. For historical data, this is
+        when the filing was submitted to the SEC. For estimates, this is
+        the predicted filing date.
+    period_end : str
+        Fiscal period end date in YYYY-MM-DD format. This is the last day
+        of the reporting period covered by the filing.
+    form_type : str
+        SEC form type, typically "10-K" (annual) or "10-Q" (quarterly).
+    fiscal_year : int, optional
+        Fiscal year number (e.g., 2025). May be None for estimated dates.
+    fiscal_quarter : str, optional
+        Fiscal quarter identifier:
+
+        - ``"Q1"``, ``"Q2"``, ``"Q3"`` : Quarterly filings
+        - ``"FY"`` : Full year (annual 10-K filing)
+        - ``None`` : Unknown
+
+    Examples
+    --------
+    >>> earnings = EarningsDate(
+    ...     date="2026-01-30",
+    ...     period_end="2025-12-27",
+    ...     form_type="10-Q",
+    ...     fiscal_year=2025,
+    ...     fiscal_quarter="Q1"
+    ... )
+    >>> print(f"Filed {earnings.date} for {earnings.fiscal_quarter}")
+    Filed 2026-01-30 for Q1
+    """
     date: str  # Filing date (YYYY-MM-DD)
     period_end: str  # Fiscal period end date
     form_type: str  # 10-K or 10-Q
@@ -22,6 +111,48 @@ class EarningsDate:
 class EarningsCalendar:
     """
     Earnings calendar with historical and estimated future dates.
+
+    Contains all known earnings filing dates for a company along with
+    an estimated next earnings date based on historical patterns.
+
+    Attributes
+    ----------
+    ticker : str
+        Stock ticker symbol.
+    company_name : str
+        Company name as registered with the SEC.
+    historical : list of EarningsDate
+        Historical earnings dates, sorted by filing date (most recent first).
+    next_estimated : EarningsDate, optional
+        Estimated next earnings date based on historical patterns.
+        None if insufficient data to make an estimate.
+    fiscal_year_end : str, optional
+        Month name when the company's fiscal year ends (e.g., "December",
+        "September"). Derived from the most recent 10-K filing.
+
+    Examples
+    --------
+    >>> calendar = company.get_earnings_calendar()
+    >>> print(f"Company: {calendar.company_name}")
+    >>> print(f"Fiscal Year End: {calendar.fiscal_year_end}")
+    >>> print(f"Historical filings: {len(calendar.historical)}")
+
+    Get last earnings:
+
+    >>> last = calendar.last_earnings()
+    >>> if last:
+    ...     print(f"Last: {last.date} ({last.form_type})")
+
+    Get historical data as DataFrame:
+
+    >>> df = calendar.get_historical_df()
+    >>> print(df[['filing_date', 'form_type', 'fiscal_quarter']].head())
+
+    See Also
+    --------
+    Company.get_earnings_calendar : Get calendar for a company.
+    Company.last_earnings : Get most recent earnings date.
+    Company.next_earnings : Get estimated next earnings date.
     """
     ticker: str
     company_name: str
@@ -30,7 +161,38 @@ class EarningsCalendar:
     fiscal_year_end: Optional[str] = None  # Month (e.g., "December", "September")
 
     def get_historical_df(self) -> pd.DataFrame:
-        """Get historical earnings dates as DataFrame."""
+        """
+        Get historical earnings dates as a DataFrame.
+
+        Converts the historical earnings list to a pandas DataFrame
+        for easier analysis and export.
+
+        Returns
+        -------
+        pd.DataFrame
+            DataFrame with columns:
+
+            - ``filing_date`` : Date the filing was submitted (datetime)
+            - ``period_end`` : Fiscal period end date (datetime)
+            - ``form_type`` : "10-K" or "10-Q"
+            - ``fiscal_year`` : Fiscal year number
+            - ``fiscal_quarter`` : Quarter ("Q1", "Q2", "Q3", "FY")
+
+            Sorted by filing_date descending (most recent first).
+
+        Examples
+        --------
+        >>> df = calendar.get_historical_df()
+        >>> print(df.head())
+           filing_date period_end form_type  fiscal_year fiscal_quarter
+        0   2026-01-30 2025-12-27      10-Q         2025             Q1
+        1   2025-11-01 2025-09-27      10-K         2025             FY
+        2   2025-08-02 2025-06-28      10-Q         2025             Q3
+
+        Export to CSV:
+
+        >>> df.to_csv("earnings_history.csv", index=False)
+        """
         if not self.historical:
             return pd.DataFrame()
 
@@ -50,7 +212,23 @@ class EarningsCalendar:
         return df.sort_values("filing_date", ascending=False)
 
     def last_earnings(self) -> Optional[EarningsDate]:
-        """Get the most recent earnings date."""
+        """
+        Get the most recent earnings date.
+
+        Returns
+        -------
+        EarningsDate or None
+            The most recent historical earnings date, or None if no
+            historical data is available.
+
+        Examples
+        --------
+        >>> last = calendar.last_earnings()
+        >>> if last:
+        ...     print(f"Last filing: {last.date}")
+        ...     print(f"Form: {last.form_type}")
+        ...     print(f"Quarter: {last.fiscal_quarter}")
+        """
         if not self.historical:
             return None
         # Sort by filing date descending
@@ -58,7 +236,30 @@ class EarningsCalendar:
         return sorted_hist[0] if sorted_hist else None
 
     def summary(self) -> Dict[str, Any]:
-        """Get a summary of earnings info."""
+        """
+        Get a summary of earnings information.
+
+        Returns
+        -------
+        dict
+            Summary dictionary with keys:
+
+            - ``ticker`` : Stock ticker symbol
+            - ``company_name`` : Company name
+            - ``last_earnings_date`` : Most recent filing date
+            - ``last_period_end`` : Most recent period end date
+            - ``last_form_type`` : Most recent form type
+            - ``next_estimated`` : Estimated next filing date (or None)
+            - ``fiscal_year_end`` : Fiscal year end month
+            - ``total_filings`` : Number of historical filings
+
+        Examples
+        --------
+        >>> summary = calendar.summary()
+        >>> print(f"Last: {summary['last_earnings_date']}")
+        >>> print(f"Next: {summary['next_estimated']}")
+        >>> print(f"Total filings: {summary['total_filings']}")
+        """
         last = self.last_earnings()
         return {
             "ticker": self.ticker,
@@ -76,17 +277,39 @@ def parse_earnings_from_facts(facts: dict, ticker: str) -> EarningsCalendar:
     """
     Extract earnings dates from SEC company facts.
 
+    Parses the SEC EDGAR company facts JSON to extract all historical
+    earnings filing dates and estimate the next earnings date.
+
     Parameters
     ----------
     facts : dict
-        Company facts from SEC API
+        Company facts data from SEC API (``companyfacts`` endpoint).
     ticker : str
-        Company ticker symbol
+        Company ticker symbol.
 
     Returns
     -------
     EarningsCalendar
-        Calendar with historical earnings dates
+        Calendar with historical earnings dates and estimated next date.
+
+    Examples
+    --------
+    >>> # Usually called internally by Company.get_earnings_calendar()
+    >>> facts = client.get_company_facts("0000320193")
+    >>> calendar = parse_earnings_from_facts(facts, "AAPL")
+    >>> print(f"Found {len(calendar.historical)} historical filings")
+
+    Notes
+    -----
+    This function extracts filing dates by looking at key financial
+    concepts (Revenue, Net Income, Assets) that appear in every 10-K
+    and 10-Q filing. Dates are deduplicated by period end to avoid
+    counting amendments.
+
+    See Also
+    --------
+    EarningsCalendar : The returned calendar object.
+    estimate_next_earnings : Next date estimation logic.
     """
     company_name = facts.get("entityName", "")
 
@@ -165,8 +388,57 @@ def estimate_next_earnings(historical: List[EarningsDate]) -> Optional[EarningsD
     """
     Estimate the next earnings date based on historical patterns.
 
-    Companies typically report ~30-45 days after quarter end,
-    following a consistent schedule.
+    Analyzes the company's historical filing patterns to predict when
+    the next earnings report will be filed with the SEC.
+
+    Parameters
+    ----------
+    historical : list of EarningsDate
+        List of historical earnings dates, sorted by date descending.
+
+    Returns
+    -------
+    EarningsDate or None
+        Estimated next earnings date, or None if:
+
+        - Fewer than 4 historical filings available
+        - Estimated date is in the past
+        - Unable to parse historical dates
+
+    Examples
+    --------
+    >>> next_est = estimate_next_earnings(historical)
+    >>> if next_est:
+    ...     print(f"Expected: {next_est.date}")
+    ...     print(f"Form: {next_est.form_type}")
+    ...     print(f"Quarter: {next_est.fiscal_quarter}")
+
+    Notes
+    -----
+    **Estimation Method**
+
+    1. Calculate the average delay between period end and filing date
+       from the last 8 filings
+    2. Determine the next quarter based on the most recent filing
+    3. Estimate the next period end date (~90 days after the last)
+    4. Add the average delay to get the estimated filing date
+
+    **Typical Filing Delays**
+
+    - Large accelerated filers: 40-60 days after period end
+    - Accelerated filers: 40-75 days after period end
+    - Non-accelerated filers: 45-90 days after period end
+
+    **Quarter Sequence**
+
+    - After Q1 (10-Q) comes Q2 (10-Q)
+    - After Q2 (10-Q) comes Q3 (10-Q)
+    - After Q3 (10-Q) comes FY (10-K)
+    - After FY (10-K) comes Q1 (10-Q)
+
+    See Also
+    --------
+    parse_earnings_from_facts : Uses this function to estimate next date.
     """
     if len(historical) < 4:
         return None

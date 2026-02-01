@@ -5,6 +5,33 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-02-01
+
+### Added
+
+- **Comprehensive NumPy-style Documentation**: All modules, classes, and functions
+  now have extensive documentation following NumPy docstring conventions
+- **Financial Metrics Guide**: Added detailed explanations of all financial metrics
+  including their formulas, interpretation, and typical use cases
+- **Module-level Documentation**: Each module includes overview, examples, and
+  cross-references to related components
+
+### Changed
+
+- Status upgraded from Alpha to Production/Stable
+- All public APIs are now fully documented with Parameters, Returns, Examples, and Notes
+- Improved code organization with clearer structure and consistent style
+
+### Documentation Highlights
+
+- **financials.py**: 115+ line module docstring with complete Financial Metrics Guide
+- **client.py**: Full SECClient documentation with all methods documented
+- **company.py**: Comprehensive Company class docs with usage patterns
+- **batch.py/async_batch.py**: Complete batch processing documentation
+- **cache.py**: Disk caching with TTL management docs
+- **earnings.py**: Earnings calendar and estimation docs
+- **parser.py**: XBRL parsing and concept mapping documentation
+
 ## [0.2.0] - 2026-02-01
 
 ### Added
