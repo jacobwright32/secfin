@@ -2,9 +2,7 @@
 Stock index constituents - S&P 500, NASDAQ 100, Russell 2000.
 """
 
-import requests
 from typing import List, Dict, Optional
-import time
 
 
 class IndexProvider:
@@ -17,21 +15,8 @@ class IndexProvider:
     SP500_URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
     NASDAQ100_URL = "https://en.wikipedia.org/wiki/Nasdaq-100"
 
-    def __init__(self, user_agent: str = "secfin/0.1.0"):
-        self._session = requests.Session()
-        self._session.headers.update({"User-Agent": user_agent})
+    def __init__(self):
         self._cache: Dict[str, List[str]] = {}
-
-    def _fetch_wikipedia_table(self, url: str, table_index: int = 0) -> List[Dict]:
-        """Fetch and parse a Wikipedia table."""
-        try:
-            import pandas as pd
-            tables = pd.read_html(url)
-            if tables and len(tables) > table_index:
-                return tables[table_index].to_dict('records')
-        except Exception:
-            pass
-        return []
 
     def get_sp500(self) -> List[str]:
         """

@@ -4,7 +4,6 @@ Batch processing for fetching financials for multiple companies.
 
 import time
 from typing import List, Dict, Any, Optional, Callable
-from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 
 from .client import SECClient

@@ -6,6 +6,7 @@ from typing import Dict, List, Any, Optional
 from .financials import (
     FinancialMetric, IncomeStatement, BalanceSheet, CashFlow
 )
+from .utils import deduplicate_values
 
 
 # XBRL concept mappings - maps standard concepts to our field names
@@ -27,12 +28,29 @@ INCOME_STATEMENT_CONCEPTS = {
     # Gross Profit
     "GrossProfit": "gross_profit",
 
+    # R&D Expenses
+    "ResearchAndDevelopmentExpense": "research_and_development",
+    "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost": "research_and_development",
+
+    # SG&A
+    "SellingGeneralAndAdministrativeExpense": "selling_general_admin",
+    "GeneralAndAdministrativeExpense": "selling_general_admin",
+
     # Operating Expenses
     "OperatingExpenses": "operating_expenses",
     "CostsAndExpenses": "operating_expenses",
 
     # Operating Income
     "OperatingIncomeLoss": "operating_income",
+
+    # Interest Expense
+    "InterestExpense": "interest_expense",
+    "InterestExpenseDebt": "interest_expense",
+    "InterestAndDebtExpense": "interest_expense",
+
+    # Income Tax Expense
+    "IncomeTaxExpenseBenefit": "income_tax_expense",
+    "IncomeTaxesPaidNet": "income_tax_expense",
 
     # Net Income
     "NetIncomeLoss": "net_income",
@@ -42,6 +60,11 @@ INCOME_STATEMENT_CONCEPTS = {
     # EPS
     "EarningsPerShareBasic": "eps_basic",
     "EarningsPerShareDiluted": "eps_diluted",
+
+    # Shares Outstanding
+    "CommonStockSharesOutstanding": "shares_outstanding",
+    "WeightedAverageNumberOfSharesOutstandingBasic": "shares_outstanding",
+    "WeightedAverageNumberOfDilutedSharesOutstanding": "shares_outstanding",
 }
 
 BALANCE_SHEET_CONCEPTS = {
@@ -172,8 +195,11 @@ def parse_income_statement(facts: dict, period: str = "annual") -> IncomeStateme
 
     field_values: Dict[str, List] = {
         "revenue": [], "cost_of_revenue": [], "gross_profit": [],
-        "operating_expenses": [], "operating_income": [], "net_income": [],
-        "eps_basic": [], "eps_diluted": [],
+        "research_and_development": [], "selling_general_admin": [],
+        "operating_expenses": [], "operating_income": [],
+        "interest_expense": [], "income_tax_expense": [],
+        "net_income": [], "eps_basic": [], "eps_diluted": [],
+        "shares_outstanding": [],
     }
 
     for concept, field_name in INCOME_STATEMENT_CONCEPTS.items():
@@ -181,15 +207,20 @@ def parse_income_statement(facts: dict, period: str = "annual") -> IncomeStateme
         if values:
             field_values[field_name].extend(values)
 
-    # Assign to statement fields
-    statement.revenue.values = field_values["revenue"]
-    statement.cost_of_revenue.values = field_values["cost_of_revenue"]
-    statement.gross_profit.values = field_values["gross_profit"]
-    statement.operating_expenses.values = field_values["operating_expenses"]
-    statement.operating_income.values = field_values["operating_income"]
-    statement.net_income.values = field_values["net_income"]
-    statement.eps_basic.values = field_values["eps_basic"]
-    statement.eps_diluted.values = field_values["eps_diluted"]
+    # Assign to statement fields (deduplicate to handle multiple XBRL concepts)
+    statement.revenue.values = deduplicate_values(field_values["revenue"])
+    statement.cost_of_revenue.values = deduplicate_values(field_values["cost_of_revenue"])
+    statement.gross_profit.values = deduplicate_values(field_values["gross_profit"])
+    statement.research_and_development.values = deduplicate_values(field_values["research_and_development"])
+    statement.selling_general_admin.values = deduplicate_values(field_values["selling_general_admin"])
+    statement.operating_expenses.values = deduplicate_values(field_values["operating_expenses"])
+    statement.operating_income.values = deduplicate_values(field_values["operating_income"])
+    statement.interest_expense.values = deduplicate_values(field_values["interest_expense"])
+    statement.income_tax_expense.values = deduplicate_values(field_values["income_tax_expense"])
+    statement.net_income.values = deduplicate_values(field_values["net_income"])
+    statement.eps_basic.values = deduplicate_values(field_values["eps_basic"])
+    statement.eps_diluted.values = deduplicate_values(field_values["eps_diluted"])
+    statement.shares_outstanding.values = deduplicate_values(field_values["shares_outstanding"])
 
     return statement
 
@@ -225,17 +256,17 @@ def parse_balance_sheet(facts: dict, period: str = "annual") -> BalanceSheet:
         if values:
             field_values[field_name].extend(values)
 
-    # Assign to statement fields
-    statement.total_assets.values = field_values["total_assets"]
-    statement.current_assets.values = field_values["current_assets"]
-    statement.total_liabilities.values = field_values["total_liabilities"]
-    statement.current_liabilities.values = field_values["current_liabilities"]
-    statement.stockholders_equity.values = field_values["stockholders_equity"]
-    statement.cash.values = field_values["cash"]
-    statement.inventory.values = field_values["inventory"]
-    statement.accounts_receivable.values = field_values["accounts_receivable"]
-    statement.long_term_debt.values = field_values["long_term_debt"]
-    statement.short_term_debt.values = field_values["short_term_debt"]
+    # Assign to statement fields (deduplicate to handle multiple XBRL concepts)
+    statement.total_assets.values = deduplicate_values(field_values["total_assets"])
+    statement.current_assets.values = deduplicate_values(field_values["current_assets"])
+    statement.total_liabilities.values = deduplicate_values(field_values["total_liabilities"])
+    statement.current_liabilities.values = deduplicate_values(field_values["current_liabilities"])
+    statement.stockholders_equity.values = deduplicate_values(field_values["stockholders_equity"])
+    statement.cash.values = deduplicate_values(field_values["cash"])
+    statement.inventory.values = deduplicate_values(field_values["inventory"])
+    statement.accounts_receivable.values = deduplicate_values(field_values["accounts_receivable"])
+    statement.long_term_debt.values = deduplicate_values(field_values["long_term_debt"])
+    statement.short_term_debt.values = deduplicate_values(field_values["short_term_debt"])
 
     return statement
 
@@ -270,14 +301,17 @@ def parse_cash_flow(facts: dict, period: str = "annual") -> CashFlow:
         if values:
             field_values[field_name].extend(values)
 
-    # Assign to statement fields
-    statement.operating_cash_flow.values = field_values["operating_cash_flow"]
-    statement.investing_cash_flow.values = field_values["investing_cash_flow"]
-    statement.financing_cash_flow.values = field_values["financing_cash_flow"]
-    statement.capital_expenditures.values = field_values["capital_expenditures"]
-    statement.dividends_paid.values = field_values["dividends_paid"]
+    # Assign to statement fields (deduplicate to handle multiple XBRL concepts)
+    statement.operating_cash_flow.values = deduplicate_values(field_values["operating_cash_flow"])
+    statement.investing_cash_flow.values = deduplicate_values(field_values["investing_cash_flow"])
+    statement.financing_cash_flow.values = deduplicate_values(field_values["financing_cash_flow"])
+    statement.capital_expenditures.values = deduplicate_values(field_values["capital_expenditures"])
+    statement.dividends_paid.values = deduplicate_values(field_values["dividends_paid"])
 
     # Calculate free cash flow if we have the components
+    # FCF = Operating Cash Flow - Capital Expenditures
+    # CapEx is typically reported as positive (cash outflow amount), so we subtract it
+    # Use abs() to handle cases where it might be reported as negative
     if field_values["operating_cash_flow"] and field_values["capital_expenditures"]:
         ocf_by_date = {v["end"]: v["val"] for v in field_values["operating_cash_flow"]}
         capex_by_date = {v["end"]: v["val"] for v in field_values["capital_expenditures"]}
@@ -285,7 +319,7 @@ def parse_cash_flow(facts: dict, period: str = "annual") -> CashFlow:
         fcf_values = []
         for date, ocf in ocf_by_date.items():
             if date in capex_by_date:
-                fcf = ocf - capex_by_date[date]
+                fcf = ocf - abs(capex_by_date[date])
                 fcf_values.append({"end": date, "val": fcf})
 
         statement.free_cash_flow.values = fcf_values

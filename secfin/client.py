@@ -3,9 +3,11 @@ SEC EDGAR API client for fetching company financial data.
 """
 
 import time
-import json
-from typing import Optional
+from typing import Optional, Union
+from pathlib import Path
 import requests
+
+from .cache import DiskCache
 
 
 class SECClient:
@@ -26,7 +28,30 @@ class SECClient:
     BASE_URL = "https://data.sec.gov"
     COMPANY_TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 
-    def __init__(self, user_agent: str, rate_limit: float = 0.1):
+    def __init__(
+        self,
+        user_agent: str,
+        rate_limit: float = 0.1,
+        cache_enabled: bool = True,
+        cache_ttl: int = 86400,
+        cache_dir: Optional[Union[str, Path]] = None
+    ):
+        """
+        Initialize SEC EDGAR API client.
+
+        Parameters
+        ----------
+        user_agent : str
+            Required User-Agent string in format "AppName contact@email.com"
+        rate_limit : float, default=0.1
+            Minimum seconds between requests (default respects 10 req/s limit)
+        cache_enabled : bool, default=True
+            Enable disk caching of API responses
+        cache_ttl : int, default=86400
+            Cache time-to-live in seconds (default: 24 hours)
+        cache_dir : str or Path, optional
+            Custom cache directory (default: ~/.secfin/cache)
+        """
         if not user_agent or "@" not in user_agent:
             raise ValueError(
                 "SEC requires a User-Agent with contact info. "
@@ -41,6 +66,11 @@ class SECClient:
             "Accept": "application/json",
         })
         self._ticker_to_cik: Optional[dict] = None
+        self._cache = DiskCache(
+            cache_dir=cache_dir,
+            ttl=cache_ttl,
+            enabled=cache_enabled
+        )
 
     def _rate_limit_wait(self):
         """Wait if necessary to respect rate limit."""
@@ -49,12 +79,25 @@ class SECClient:
             time.sleep(self.rate_limit - elapsed)
         self._last_request_time = time.time()
 
-    def _get(self, url: str) -> dict:
-        """Make a GET request with rate limiting."""
+    def _get(self, url: str, use_cache: bool = True) -> dict:
+        """Make a GET request with rate limiting and caching."""
+        # Check cache first
+        if use_cache:
+            cached = self._cache.get(url)
+            if cached is not None:
+                return cached
+
+        # Make request
         self._rate_limit_wait()
         response = self._session.get(url)
         response.raise_for_status()
-        return response.json()
+        data = response.json()
+
+        # Cache the response
+        if use_cache:
+            self._cache.set(url, data)
+
+        return data
 
     def _load_ticker_mapping(self):
         """Load the ticker to CIK mapping from SEC."""
@@ -165,3 +208,25 @@ class SECClient:
                 pass
 
         return results
+
+    def clear_cache(self) -> int:
+        """
+        Clear all cached API responses.
+
+        Returns
+        -------
+        int
+            Number of cache files deleted
+        """
+        return self._cache.clear()
+
+    def cache_stats(self) -> dict:
+        """
+        Get cache statistics.
+
+        Returns
+        -------
+        dict
+            Cache statistics including file count and size
+        """
+        return self._cache.stats()

@@ -42,9 +42,12 @@ print(f"Free Cash Flow: {cashflow.free_cash_flow.latest()}")
 
 ## Features
 
-- **Income Statement**: Revenue, Cost of Revenue, Gross Profit, Operating Income, Net Income, EPS
+- **Income Statement**: Revenue, Cost of Revenue, Gross Profit, R&D, SG&A, Operating Income, Net Income, EPS, Shares Outstanding
 - **Balance Sheet**: Assets, Liabilities, Equity, Cash, Inventory, Debt
-- **Cash Flow**: Operating, Investing, Financing cash flows, CapEx, Dividends
+- **Cash Flow**: Operating, Investing, Financing cash flows, CapEx, Dividends, Free Cash Flow
+- **Analytics**: TTM calculations, YoY growth, CAGR, margins, ratios
+- **Caching**: Automatic disk caching to reduce API calls
+- **Async Support**: Async batch fetching for improved performance
 
 ## Data Export
 
@@ -71,6 +74,69 @@ annual_income = company.get_income_statement(period="annual")
 
 # Quarterly data (10-Q filings)
 quarterly_income = company.get_income_statement(period="quarterly")
+```
+
+## Financial Analytics
+
+```python
+income = company.get_income_statement()
+
+# Trailing Twelve Months (TTM)
+ttm_revenue = income.revenue.ttm()
+
+# Year-over-Year Growth
+yoy_growth = income.revenue.growth()  # Returns decimal (0.1 = 10%)
+
+# Compound Annual Growth Rate
+cagr_5yr = income.revenue.cagr(years=5)
+
+# Margins
+gross_margin = income.gross_margin()
+operating_margin = income.operating_margin()
+net_margin = income.net_margin()
+
+# Balance Sheet Ratios
+balance = company.get_balance_sheet()
+current_ratio = balance.current_ratio()
+debt_to_equity = balance.debt_to_equity()
+```
+
+## Caching
+
+Responses are cached locally to reduce API calls (default: 24 hours).
+
+```python
+# Disable caching
+client = SECClient("MyApp contact@email.com", cache_enabled=False)
+
+# Custom cache TTL (1 hour)
+client = SECClient("MyApp contact@email.com", cache_ttl=3600)
+
+# Clear cache
+client.clear_cache()
+
+# View cache stats
+print(client.cache_stats())
+# {'files': 10, 'size_bytes': 5000000, 'size_mb': 4.77}
+```
+
+## Async Batch Fetching
+
+For faster fetching of large ticker lists:
+
+```python
+import asyncio
+from secfin import SECClient, AsyncBatchFetcher
+
+client = SECClient("MyApp contact@email.com")
+fetcher = AsyncBatchFetcher(client, max_concurrent=5)
+
+# Async fetch
+results = asyncio.run(fetcher.fetch_tickers(["AAPL", "MSFT", "GOOGL"]))
+
+# Or use the sync wrapper
+from secfin import run_async_fetch
+results = run_async_fetch(client, ["AAPL", "MSFT", "GOOGL"])
 ```
 
 ## Earnings Dates
