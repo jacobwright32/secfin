@@ -1,0 +1,60 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "secfin"
+version = "0.1.0"
+description = "Fetch company financial records from SEC EDGAR"
+readme = "README.md"
+license = "MIT"
+authors = [
+  { name = "Jacob Wright" }
+]
+requires-python = ">=3.9"
+dependencies = [
+    "requests>=2.28",
+    "pandas>=2.0",
+]
+
+keywords = [
+    "sec",
+    "edgar",
+    "finance",
+    "financial-data",
+    "stocks",
+    "investing",
+    "fundamentals"
+]
+
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12"
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0"]
+
+[project.urls]
+"Homepage" = "https://github.com/jacobwright32/secfin"
+"Bug Tracker" = "https://github.com/jacobwright32/secfin/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["secfin*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+    "integration: marks tests as integration tests (require network access)"
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]
